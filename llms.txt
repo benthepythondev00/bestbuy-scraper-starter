@@ -1,0 +1,36 @@
+# Best Buy Scraper Starter
+
+> Zero-dependency Python and Node.js CLIs plus an importable n8n price watch workflow and Clay HTTP enrichment templates for the Best Buy Scraper Apify Actor. Looks up live product prices, savings, ratings, deal flags and open-box condition by keyword, category URL or product URL, and tracks price changes with onlyChanges.
+
+## Quick facts
+
+- Product: https://apify.com/benthepythondev/bestbuy-scraper
+- OpenAPI: https://apify.com/benthepythondev/bestbuy-scraper/api/openapi
+- Standby endpoint: GET https://benthepythondev--bestbuy-scraper.apify.actor/ (1 to 20 products per call)
+- Batch endpoint: POST https://api.apify.com/v2/acts/benthepythondev~bestbuy-scraper/run-sync-get-dataset-items (1 to 1,000 products, monitor state, specifications)
+- Auth: Authorization: Bearer $APIFY_TOKEN (token at https://console.apify.com/settings/integrations)
+- Price on 2026-12-20: Free $0.004 per product ($4.00 per 1,000), Bronze $0.0036, Silver $0.0034, Gold+ $0.0032 ($3.20 per 1,000); Actor Start $0.00005 Free and $0.00004 Gold+ per GB (minimum one event)
+- Modes: search, category, direct_urls
+- Monitor mode: onlyChanges true, monitorId, firstRunMode emitAll or seedOnly; only new, price_changed and details_changed rows are emitted and charged
+- Fields: skuId, title, brand, modelNumber, price, originalPrice, savings, savingsPercent, onSale, rating, reviewCount, condition, openBoxCondition, url, imageUrl, scrapedAt; monitor rows add change_type, previous_price, previous_original_price, price_change_amount and price_change_percent
+- Limits: Standby maxProducts 1 to 20; batch maxProducts 1 to 1,000; minRating 1 to 5; availability and isSponsored are null
+
+## Files
+
+- python/fetch_bestbuy.py: Python 3.9+ CLI, zero dependencies, Standby GET and batch run-sync POST
+- node/fetch_bestbuy.mjs: Node.js 18+ ESM CLI, zero dependencies
+- n8n/bestbuy-price-watch.json: every-6-hours monitor with digest and email
+- clay/bestbuy-clay-enrichment.json: Clay HTTP API presets for keyword search and direct product URL lookup
+- clay/CLAY-ENRICHMENT-GUIDE.md: Clay setup steps and field mapping
+- examples/sample-input.json, examples/sample-output.json: live two-product search from 2026-12-20
+- tests/test_starter.py: offline tests for request builders, Clay field paths, n8n code and both CLIs
+
+## Example input
+
+{"mode":"search","searchQuery":"laptop","maxProducts":2,"includeSpecifications":false}
+
+## Example commands
+
+python3 python/fetch_bestbuy.py --query laptop --max-products 5 --csv-out laptops.csv
+python3 python/fetch_bestbuy.py --transport batch --query laptop --brands Lenovo --max-price 1000 --only-changes --monitor-id laptop-watch --first-run seedOnly
+node node/fetch_bestbuy.mjs --transport batch --mode direct --urls "https://www.bestbuy.com/site/example/6615874.p"

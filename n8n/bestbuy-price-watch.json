@@ -1,0 +1,186 @@
+{
+  "name": "Best Buy price drop and deal alerts with Apify",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "hours",
+              "hoursInterval": 6
+            }
+          ]
+        }
+      },
+      "id": "bestbuy-schedule",
+      "name": "Every 6 hours",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        -620,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.apify.com/v2/acts/benthepythondev~bestbuy-scraper/run-sync-get-dataset-items",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "contentType": "raw",
+        "rawContentType": "application/json",
+        "body": "{\"mode\":\"search\",\"searchQuery\":\"laptop\",\"brands\":[\"Lenovo\",\"Dell\",\"HP\"],\"minPrice\":400,\"maxPrice\":1500,\"sortBy\":\"priceLow\",\"maxProducts\":100,\"onlyChanges\":true,\"monitorId\":\"bestbuy-laptop-price-watch\",\"firstRunMode\":\"seedOnly\"}",
+        "options": {
+          "timeout": 300000
+        },
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "memory",
+              "value": "512"
+            },
+            {
+              "name": "timeout",
+              "value": "240"
+            },
+            {
+              "name": "maxTotalChargeUsd",
+              "value": "0.35"
+            }
+          ]
+        }
+      },
+      "id": "bestbuy-apify",
+      "name": "Run Best Buy Scraper",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        -360,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const input = $input.all().map(item => item.json);\nconst rows = input.length === 1 && Array.isArray(input[0]) ? input[0] : input;\nif (rows.length === 0) return [];\nconst allowed = new Set(['new', 'price_changed', 'details_changed']);\nconst changes = rows.filter(row => row && typeof row === 'object' && row.skuId && row.url && allowed.has(row.change_type));\nif (changes.length === 0) return [];\nconst isDrop = row => row.change_type === 'price_changed' && typeof row.price_change_amount === 'number' && row.price_change_amount < 0;\nconst sorted = [...changes].sort((a, b) => {\n  const dropDiff = Number(isDrop(b)) - Number(isDrop(a));\n  if (dropDiff !== 0) return dropDiff;\n  if (isDrop(a) && isDrop(b)) return Number(a.price_change_amount) - Number(b.price_change_amount);\n  return Number(b.savingsPercent || 0) - Number(a.savingsPercent || 0);\n});\nconst dropCount = sorted.filter(isDrop).length;\nconst newCount = sorted.filter(row => row.change_type === 'new').length;\nconst subject = `Best Buy watch: ${sorted.length} ${sorted.length === 1 ? 'change' : 'changes'} (${dropCount} price ${dropCount === 1 ? 'drop' : 'drops'}, ${newCount} new)`;\nconst lines = sorted.map((row, index) => {\n  const price = typeof row.price === 'number' ? `$${row.price.toFixed(2)}` : 'price n/a';\n  const was = typeof row.previous_price === 'number' && row.change_type === 'price_changed' ? ` (was $${row.previous_price.toFixed(2)})` : '';\n  const delta = typeof row.price_change_amount === 'number' && row.price_change_amount !== 0\n    ? ` | ${row.price_change_amount < 0 ? '-' : '+'}$${Math.abs(row.price_change_amount).toFixed(2)} (${Math.abs(Number(row.price_change_percent || 0))}%)`\n    : '';\n  const save = typeof row.savingsPercent === 'number' && row.savingsPercent > 0 ? ` | save ${row.savingsPercent}%` : '';\n  const cond = row.openBoxCondition ? ` | open-box ${row.openBoxCondition}` : row.condition ? ` | ${row.condition}` : '';\n  const label = isDrop(row) ? 'price drop' : String(row.change_type).replaceAll('_', ' ');\n  return `${index + 1}. ${label}: ${row.title}\\n${price}${was}${delta}${save}${cond}\\n${row.url}`;\n});\nreturn [{ json: { count: sorted.length, dropCount, newCount, subject, digest: lines.join('\\n\\n') } }];"
+      },
+      "id": "bestbuy-digest",
+      "name": "Build price watch digest",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -100,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.apify.com/v2/actors/apify~send-mail/runs",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "contentType": "raw",
+        "rawContentType": "application/json",
+        "body": "={{ JSON.stringify({ to: 'you@example.com', subject: $json.subject, text: $json.digest, isMock: false }) }}",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "memory",
+              "value": "256"
+            },
+            {
+              "name": "timeout",
+              "value": "60"
+            },
+            {
+              "name": "waitForFinish",
+              "value": "60"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 90000
+        }
+      },
+      "id": "bestbuy-email",
+      "name": "Email price watch digest",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        160,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const run = $input.first().json.data;\nif (run?.status !== 'SUCCEEDED') throw new Error(`Email Actor ${run?.id || '(missing ID)'}: ${run?.status || 'missing status'}. Inspect its run before retrying to avoid duplicate email.`);\nreturn [{ json: { emailRunId: run.id, status: run.status } }];"
+      },
+      "id": "bestbuy-email-status",
+      "name": "Check email run",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        420,
+        0
+      ]
+    }
+  ],
+  "connections": {
+    "Every 6 hours": {
+      "main": [
+        [
+          {
+            "node": "Run Best Buy Scraper",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Run Best Buy Scraper": {
+      "main": [
+        [
+          {
+            "node": "Build price watch digest",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build price watch digest": {
+      "main": [
+        [
+          {
+            "node": "Email price watch digest",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Email price watch digest": {
+      "main": [
+        [
+          {
+            "node": "Check email run",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "versionId": "bestbuy-price-watch-v1",
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}

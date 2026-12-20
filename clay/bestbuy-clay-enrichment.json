@@ -1,0 +1,87 @@
+{
+  "name": "Best Buy Product Prices, Deals and Open-Box (Clay HTTP API Enrichment)",
+  "version": "1.0.0",
+  "actor": "benthepythondev/bestbuy-scraper",
+  "actorUrl": "https://apify.com/benthepythondev/bestbuy-scraper",
+  "auth": {
+    "clayAccountType": "HTTP API (Headers)",
+    "headerName": "Authorization",
+    "headerValueTemplate": "Bearer YOUR_APIFY_TOKEN",
+    "tokenDocsUrl": "https://console.apify.com/settings/integrations"
+  },
+  "templates": {
+    "standbyProductSearch": {
+      "title": "Enrich a keyword row with live Best Buy products via Standby API",
+      "method": "GET",
+      "endpoint": "https://benthepythondev--bestbuy-scraper.apify.actor/",
+      "queryString": {
+        "mode": "search",
+        "searchQuery": "{{search_query}}",
+        "brands": "{{brands}}",
+        "maxPrice": "{{max_price}}",
+        "sortBy": "{{sort_by}}",
+        "maxProducts": "5",
+        "includeSpecifications": "false"
+      },
+      "headers": {
+        "Accept": "application/json"
+      },
+      "removeEmptyFields": true,
+      "fieldPaths": [
+        "0.skuId",
+        "0.title",
+        "0.brand",
+        "0.modelNumber",
+        "0.price",
+        "0.originalPrice",
+        "0.savings",
+        "0.savingsPercent",
+        "0.onSale",
+        "0.rating",
+        "0.reviewCount",
+        "0.condition",
+        "0.openBoxCondition",
+        "0.url",
+        "0.imageUrl",
+        "0.scrapedAt"
+      ],
+      "notes": "Returns a JSON array of 1 to 20 verified products. Index 0 picks the best matching product; use Write to Other Table on the array to expand every product. Invalid input and 400/404/502/504 answers are not charged."
+    },
+    "directProductUrlEnrichment": {
+      "title": "Enrich a Best Buy product URL row with current price, rating and open-box condition",
+      "method": "POST",
+      "endpoint": "https://api.apify.com/v2/acts/benthepythondev~bestbuy-scraper/run-sync-get-dataset-items?memory=512&timeout=120&maxTotalChargeUsd=0.10",
+      "headers": {
+        "Content-Type": "application/json",
+        "Accept": "application/json"
+      },
+      "body": {
+        "mode": "direct_urls",
+        "productUrls": [
+          "{{bestbuy_url}}"
+        ],
+        "maxProducts": 1,
+        "includeSpecifications": false
+      },
+      "removeEmptyFields": true,
+      "fieldPaths": [
+        "0.skuId",
+        "0.title",
+        "0.brand",
+        "0.modelNumber",
+        "0.price",
+        "0.originalPrice",
+        "0.savings",
+        "0.savingsPercent",
+        "0.onSale",
+        "0.rating",
+        "0.reviewCount",
+        "0.condition",
+        "0.openBoxCondition",
+        "0.url",
+        "0.scrapedAt"
+      ],
+      "notes": "Best for a Clay table of tracked product URLs. The Actor accepts canonical links, legacy /sku/ links and open-box links ending in /openbox."
+    }
+  }
+}
